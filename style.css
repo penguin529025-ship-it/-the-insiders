@@ -1,0 +1,102 @@
+/* ==========================================
+   圈內人：可視聲響 視覺傳達設計系 網頁終極相容規範
+   ========================================== */
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #0A0B0D !important; /* 視覺規範：絕對數據黑 */
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    position: relative;
+}
+
+/* 強迫 p5.js 畫布貼緊背景，不佔用任何排版空間 */
+canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1; /* 在最底層 */
+    display: block;
+}
+
+/* 關鍵優化：讓生成的實體圖片100%全螢幕覆蓋，方便觀眾長按儲存 */
+#save-image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: none; 
+    z-index: 10; /* 在最頂層，確保長按一定抓得到它 */
+    background-color: #0A0B0D;
+}
+
+/* 介面控制區：使用絕對定位直接浮動在螢幕最下方，絕對不會把畫布擠扁 */
+.ui-container {
+    position: absolute;
+    bottom: 40px; /* 距離手機底部 40 像素 */
+    left: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    text-align: center;
+    padding: 0 20px;
+    box-sizing: border-box;
+    z-index: 5; /* 夾在畫布與圖片中間 */
+    pointer-events: none; /* 防止文字阻擋點擊 */
+}
+
+h1 {
+    font-size: 16px;
+    letter-spacing: 4px;
+    color: #00FFF0; /* 視覺規範：訊號螢光青 */
+    margin: 0 0 6px 0;
+    text-shadow: 0 0 10px rgba(0, 255, 240, 0.4);
+    pointer-events: auto;
+}
+
+p {
+    font-size: 11px;
+    color: #888888;
+    margin: 0 0 20px 0;
+    letter-spacing: 1px;
+    line-height: 1.6;
+    pointer-events: auto;
+}
+
+/* 按鈕樣式：必須開啟點擊事件 */
+.btn {
+    pointer-events: auto;
+    background-color: rgba(10, 11, 13, 0.8); /* 半透明黑底，防止背景干擾 */
+    border: 2px solid #00FFF0;
+    color: #00FFF0;
+    padding: 12px 40px;
+    font-size: 13px;
+    border-radius: 25px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 10px rgba(0, 255, 240, 0.2);
+    font-weight: bold;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.btn.recording {
+    border-color: #FF0055;
+    color: #FF0055;
+    box-shadow: 0 0 15px rgba(255, 0, 85, 0.4);
+}
+
+.btn.done {
+    border-color: #00FF66;
+    color: #00FF66;
+    box-shadow: 0 0 15px rgba(0, 255, 102, 0.4);
+}

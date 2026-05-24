@@ -1,0 +1,164 @@
+/**
+ * 圈內人：可視聲響 - 聲紋採集端核心視覺演算
+ * 視覺解鎖完全體：確保水波紋 100% 渲染，內建防黑畫面機制
+ */
+
+let audioCtx = null;
+let analyser = null;
+let source = null;
+let audioStream = null;
+
+let currentState = "INIT"; // INIT, RECORDING, DONE
+let waveRadius = 80;       // 水波紋基礎中心半徑
+let spectrumData = new Uint8Array(32); // 降階為 32，大幅提升所有手機的相容性
+let currentVolume = 0;
+
+function setup() {
+    // 建立畫布並綁定至 HTML 指定容器
+    let canvas = createCanvas(windowWidth, windowHeight * 0.65);
+    canvas.parent('canvas-container');
+    
+    noFill();
+    strokeWeight(2); // 視覺規範：維持精確的 2px 線條
+    frameRate(30);   // 鎖定 30 FPS，確保運算穩定不卡頓
+}
+
+function draw() {
+    // 視覺規範：絕對數據黑底色 (#0A0B0D)
+    background(10, 11, 13); 
+
+    if (currentState === "INIT") {
+        // 初始狀態：純螢光青微光圓
+        stroke(0, 255, 240, 100); 
+        drawBaseCircles(); 
+    } 
+    else if (currentState === "RECORDING") {
+        // 即時抓取原生瀏覽器的音訊數據
+        if (analyser) {
+            analyser.getByteFrequencyData(spectrumData);
+            
+            // 計算即時總音量 (RMS 概念)
+            let total = 0;
+            for (let i = 0; i < spectrumData.length; i++) {
+                total += spectrumData[i];
+            }
+            // 加上 0.02 的底數，確保沒說話時也有微弱波動，不噴黑畫面
+            currentVolume = (total / spectrumData.length / 255) + 0.02; 
+        } else {
+            // 如果硬體分析器還沒準備好，給予模擬音量，防止畫面不出來
+            currentVolume = 0.05 + sin(frameCount * 0.1) * 0.02;
+        }
+
+        // 渲染四層符合視覺傳達系規範的動態水波紋
+        for (let i = 0; i < 4; i++) {
+            let currentRadius = waveRadius * (i + 1) * 0.7 + (currentVolume * 150);
+            
+            // 螢光發光呼吸感：外圈較淡、內圈最亮
+            stroke(0, 255, 240, 255 - (i * 50)); 
+            
+            beginShape();
+            for (let a = 0; a < TWO_PI; a += 0.05) {
+                // 將 360 度同心圓完美映射到原生頻譜陣列中
+                let index = Math.floor(map(a, 0, TWO_PI, 0, spectrumData.length / 2));
+                let amp = spectrumData[index] || 0; // 若無數據則補 0
+                
+                // 視覺規範：形變幅度不超過當前半徑的 35%
+                let offset = map(amp, 0, 255, 0, currentRadius * 0.35);
+                
+                // 疊加數學 Noise 模擬有機流體動態
+                let n = noise(cos(a) + 1, sin(a) + 1, frameCount * 0.05) * (currentVolume * 40);
+                
+                let r = currentRadius + offset + n;
+                let x = width / 2 + r * cos(a);
+                let y = height / 2 + r * sin(a);
+                vertex(x, y);
+            }
+            endShape(CLOSE);
+        }
+    }
+}
+
+// 沒人說話或初始狀態時的靜態美學基礎同心圓
+function drawBaseCircles() {
+    for (let i = 0; i < 4; i++) {
+        let r = waveRadius * (i + 1) * 0.7;
+        beginShape();
+        for(let a = 0; a < TWO_PI; a += 0.1){
+            let n = noise(cos(a) + i, sin(a) + i, frameCount * 0.015) * 4;
+            let x = width / 2 + (r + n) * cos(a);
+            let y = height / 2 + (r + n) * sin(a);
+            vertex(x, y);
+        }
+        endShape(CLOSE);
+    }
+}
+
+// 核心互動控制：確保狀態機 100% 轉變並啟動渲染
+function handleInteraction() {
+    let btn = document.getElementById('action-btn');
+    let txt = document.getElementById('status-text');
+    let img = document.getElementById('save-image');
+
+    if (currentState === "INIT") {
+        // 強制開啟 p5 的繪圖循環
+        loop(); 
+
+        navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+        .then(function(stream) {
+            audioStream = stream;
+            
+            // 建立網頁最底層的音訊分析器
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 64; // 分析區塊調小，得到 32 個頻率通道
+            
+            source = audioCtx.createMediaStreamSource(stream);
+            source.connect(analyser); 
+            
+            // 核心關鍵：先變更狀態，再更新介面
+            currentState = "RECORDING";
+            btn.innerText = "停止並生成圖章";
+            btn.className = "btn recording"; 
+            txt.innerHTML = "正在即時轉譯您的聲聲波動...<br>請持續對著手機說話。";
+        })
+        .catch(function(err) {
+            console.error("硬體拒絕或網域不安全:", err);
+            alert("麥克風啟動失敗！請確認網址開頭為 https:// 並在手機設定中開啟權限。");
+        });
+    } 
+    else if (currentState === "RECORDING") {
+        // 停止麥克風
+        if (audioStream) audioStream.getTracks().forEach(track => track.stop());
+        if (audioCtx) audioCtx.close();
+        
+        currentState = "DONE";
+        noLoop(); // 凍結畫布，保留最後一幀
+
+        // 將畫布轉為 Base64 實體圖片供長按儲存
+        let canvasEl = document.getElementById('defaultCanvas0');
+        if (canvasEl) {
+            let dataURL = canvasEl.toDataURL('image/png');
+            img.src = dataURL;
+            img.style.display = "block"; 
+        }
+
+        btn.innerText = "重新採集";
+        btn.className = "btn done";
+        txt.innerHTML = "<strong style='color:#00FF66;'>圖章生成成功！</strong><br>上方圖卡已轉為實體圖片，請【長按畫面】儲存至相簿。";
+    } 
+    else if (currentState === "DONE") {
+        img.style.display = "none";
+        img.src = "";
+        btn.innerText = "開啟麥克風";
+        btn.className = "btn";
+        txt.innerHTML = "點擊下方按鈕並開始說話<br>即可採集您與集體的專屬水波紋圖章";
+        currentState = "INIT";
+        loop(); // 重新啟動繪圖循環
+    }
+}
+
+function windowResized() {
+    if (currentState !== "DONE") {
+        resizeCanvas(windowWidth, windowHeight * 0.65);
+    }
+}
